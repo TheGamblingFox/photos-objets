@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Photos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a73e8">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{font-family:Arial,sans-serif;margin:0;padding:14px;background:#f4f4f4;color:#222}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.big{font-size:44px;font-weight:bold}.small{font-size:13px;color:#666}
+button{width:100%;font-size:20px;padding:18px;border:0;border-radius:12px;margin-top:10px;font-weight:bold}
+#rafb{background:#1a73e8;color:#fff}#gbtn,#shot{background:#e8f0fe;color:#1a73e8}#shot{font-size:16px;padding:12px}
+#next{background:#188038;color:#fff}#sess,#reglages,#save{background:#eee;color:#333;font-size:15px;padding:12px}#save{background:#1a73e8;color:#fff}
+textarea,input[type=text]{width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1px solid #ccc;border-radius:8px;margin-top:8px;font-family:Arial}
+#thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px}
+#st{font-size:14px;margin-top:8px;min-height:18px}.warn{color:#b00020;font-weight:bold}
+#raf{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column}
+#raf video{flex:1;min-height:0;width:100%;object-fit:cover;transition:opacity .1s}
+#rafinfo{padding:8px 10px;font-size:16px}#rafbar{display:flex;gap:8px;padding:8px}
+#rafbar button{margin:0;border-radius:12px;font-size:15px}#rshot{flex:2;font-size:22px!important;padding:24px 0;border-radius:40px!important;background:#fff;color:#000}
+#rnext{flex:1;background:#188038;color:#fff}#rend{flex:1;background:#555;color:#fff}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="setup" class="card" hidden>
+  <div class="big" style="font-size:28px">Réglages</div>
+  <div class="small">Ouvre le lien d'installation reçu : l'adresse et la clé se remplissent seules.</div>
+  <input type="text" id="cdev" placeholder="Nom de ce téléphone (ex. Fox)">
+  <input type="text" id="cu" placeholder="Adresse du serveur (https://script.google.com/…/exec)">
+  <input type="text" id="ct" placeholder="Clé">
+  <div id="cst" class="warn"></div>
+  <button id="save">Enregistrer</button>
+</div>
+
+<div id="main" hidden>
+  <div class="card">
+    <div class="small" id="sessname"></div><div class="big" id="subj"></div>
+    <div class="small"><span id="cnt">0</span> photo(s) pour cet objet · <b id="q">0</b> en attente d'envoi</div>
+    <div id="warn" class="warn"></div>
+    <input type="text" id="label" placeholder="Nom (facultatif) : ex. Mortal Realms n°12, Longstrike peinte…">
+    <textarea id="com" rows="3" placeholder="Commentaire : état, contenu, pièces manquantes, défauts…"></textarea>
+    <div id="thumbs"></div><div id="st"></div>
+  </div>
+  <input type="file" id="file" accept="image/*" capture="environment" multiple hidden>
+  <input type="file" id="gal" accept="image/*" multiple hidden>
+  <button id="rafb">Mode rafale (caméra en continu)</button>
+  <button id="gbtn">Ajouter depuis la galerie (plusieurs photos)</button>
+  <button id="shot">Photo unique (appareil photo)</button>
+  <button id="next">Objet suivant</button>
+  <button id="sess">Nouvelle salve (nouveau dossier)</button>
+  <button id="reglages">Réglages</button>
+</div>
+
+<div id="raf" hidden>
+  <video id="v" autoplay playsinline muted></video>
+  <div id="rafinfo"></div>
+  <div id="rafbar"><button id="rshot">PHOTO</button><button id="rnext">Objet suivant</button><button id="rend">Terminer</button></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
