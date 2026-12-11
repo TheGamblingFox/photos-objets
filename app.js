@@ -2,7 +2,7 @@
 // (IndexedDB), envoyée dans Google Drive (OAuth, accès limité aux fichiers créés par l'appli) dès qu'il y a
 // du réseau et une connexion Google valide. Rejouer une opération ne crée pas de doublon.
 "use strict";
-var CLIENT_ID=""; // identifiant OAuth public (Google Cloud > Identifiants > client Web)
+var CLIENT_ID="63174988227-q3m4k40n3d8pkvss40uobrorsdgi6i7g.apps.googleusercontent.com"; // identifiant OAuth public (Google Cloud > Identifiants > client Web)
 var SCOPE="https://www.googleapis.com/auth/drive.file";
 var ROOT_NAME="Photos d'objets",FOLDER="application/vnd.google-apps.folder";
 var API="https://www.googleapis.com/drive/v3/files",UP="https://www.googleapis.com/upload/drive/v3/files";
