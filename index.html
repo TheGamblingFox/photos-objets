@@ -14,7 +14,7 @@ body{font-family:Arial,sans-serif;margin:0;padding:14px;background:#f4f4f4;color
 .big{font-size:44px;font-weight:bold}.small{font-size:13px;color:#666}
 button{width:100%;font-size:20px;padding:18px;border:0;border-radius:12px;margin-top:10px;font-weight:bold}
 #rafb{background:#1a73e8;color:#fff}#gbtn,#shot{background:#e8f0fe;color:#1a73e8}#shot{font-size:16px;padding:12px}
-#next{background:#188038;color:#fff}#login{background:#fbbc04;color:#222}#sess,#reglages,#save{background:#eee;color:#333;font-size:15px;padding:12px}#save{background:#1a73e8;color:#fff}
+#next{background:#188038;color:#fff}#phonesb{background:#fbbc04;color:#222;font-size:15px;padding:12px}.mini{font-size:14px;padding:8px;margin-top:6px;background:#e8f0fe;color:#1a73e8}#sess,#reglages,#save{background:#eee;color:#333;font-size:15px;padding:12px}#save{background:#1a73e8;color:#fff}
 textarea,input[type=text]{width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1px solid #ccc;border-radius:8px;margin-top:8px;font-family:Arial}
 #thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px}
 #st{font-size:14px;margin-top:8px;min-height:18px}.warn{color:#b00020;font-weight:bold}
@@ -40,7 +40,6 @@ textarea,input[type=text]{width:100%;box-sizing:border-box;font-size:16px;paddin
     <div class="small" id="sessname"></div><div class="big" id="subj"></div>
     <div class="small"><span id="cnt">0</span> photo(s) pour cet objet · <b id="q">0</b> en attente d'envoi</div>
     <div id="warn" class="warn"></div>
-    <button id="login" hidden>Se connecter à Google pour envoyer</button>
     <input type="text" id="label" placeholder="Nom (facultatif) : ex. Mortal Realms n°12, Longstrike peinte…">
     <textarea id="com" rows="3" placeholder="Commentaire : état, contenu, pièces manquantes, défauts…"></textarea>
     <div id="thumbs"></div><div id="st"></div>
@@ -52,7 +51,15 @@ textarea,input[type=text]{width:100%;box-sizing:border-box;font-size:16px;paddin
   <button id="shot">Photo unique (appareil photo)</button>
   <button id="next">Objet suivant</button>
   <button id="sess">Nouvelle salve (nouveau dossier)</button>
+  <button id="phonesb" hidden>Téléphones autorisés</button>
   <button id="reglages">Réglages</button>
+</div>
+
+<div id="phones" hidden>
+  <div class="card"><div class="big" style="font-size:28px">Téléphones</div>
+  <div class="small">Seuls les téléphones autorisés peuvent envoyer des photos dans ton Drive.</div></div>
+  <div id="plist"></div>
+  <button id="pclose">Fermer</button>
 </div>
 
 <div id="raf" hidden>

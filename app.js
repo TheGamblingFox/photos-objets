@@ -1,11 +1,9 @@
 // Appli photo hors ligne : chaque photo et chaque fiche (nom, commentaire) entre dans une file locale
-// (IndexedDB), envoyée dans Google Drive (OAuth, accès limité aux fichiers créés par l'appli) dès qu'il y a
-// du réseau et une connexion Google valide. Rejouer une opération ne crée pas de doublon.
+// (IndexedDB), envoyée au serveur Apps Script de Fox dès qu'il y a du réseau. Le serveur range tout dans le
+// Drive de Fox. Chaque téléphone a son propre secret et doit être approuvé par Fox. Rejouer un envoi ne crée
+// pas de doublon.
 "use strict";
-var CLIENT_ID="63174988227-q3m4k40n3d8pkvss40uobrorsdgi6i7g.apps.googleusercontent.com"; // identifiant OAuth public (Google Cloud > Identifiants > client Web)
-var SCOPE="https://www.googleapis.com/auth/drive.file";
-var ROOT_NAME="Photos d'objets",FOLDER="application/vnd.google-apps.folder";
-var API="https://www.googleapis.com/drive/v3/files",UP="https://www.googleapis.com/upload/drive/v3/files";
+var SERVER_URL="https://script.google.com/macros/s/AKfycbzJ48IfYcGOYVVwlLSXIw1mGEQp4ITYwIjbdvFqRZ52GSbwT4iFI8Gbycuao_OALwvVpA/exec"; // adresse /exec du déploiement Apps Script (serveur/photos.gs)
 function $(i){return document.getElementById(i);}
 function st(t){$("st").textContent=t;}
 function p2(x){return ("0"+x).slice(-2);}
@@ -24,21 +22,10 @@ $("save").onclick=function(){var dev=clean($("cdev").value);
  C={dev:dev};keep("photoCfg",C);$("setup").hidden=true;$("main").hidden=false;pump();};
 $("reglages").onclick=showSetup;
 
-/* Connexion Google : flux OAuth par redirection (fiable dans une appli installée), jeton gardé jusqu'à expiration. */
-var T=load("photoTok",{v:"",exp:0});
-function tokenOk(){return !!T.v&&Date.now()<T.exp-60000;}
-var authMsg="";
-(function(){var h=new URLSearchParams(location.hash.slice(1));if(!h.get("state"))return;
- var ok=h.get("state")===sessionStorage.getItem("oauthState");sessionStorage.removeItem("oauthState");
- if(ok&&h.get("access_token")){T={v:h.get("access_token"),exp:Date.now()+(+h.get("expires_in")||3600)*1000};keep("photoTok",T);}
- else authMsg="Connexion Google refusée ("+(h.get("error")||"réponse invalide")+").";
- history.replaceState(null,"",location.pathname+location.search);})();
-function login(){
- if(!CLIENT_ID){st("Appli pas encore reliée à Google (identifiant OAuth manquant).");return;}
- var state=Math.random().toString(36).slice(2)+Date.now().toString(36);sessionStorage.setItem("oauthState",state);
- location.href="https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams({client_id:CLIENT_ID,
-  redirect_uri:new URL("./",location.href).href,response_type:"token",scope:SCOPE,include_granted_scopes:"true",state:state});}
-$("login").onclick=login;
+/* Identité du téléphone : générée ici, jamais dans le code. Le serveur ne garde que l'empreinte du secret. */
+function rnd(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a,function(b){return ("0"+b.toString(16)).slice(-2);}).join("");}
+var ME=load("photoDevice",null);if(!ME){ME={id:rnd(12),secret:rnd(32)};keep("photoDevice",ME);}
+var isAdmin=false;
 
 /* État courant : salve, n° d'objet, n° de photo dans l'objet. */
 var S=load("photoState",null)||{sess:stamp(),n:1,k:0,label:"",com:""};
@@ -59,62 +46,42 @@ function first(){return new Promise(function(ok,ko){var r=db.transaction("ops").
  r.onsuccess=function(){var c=r.result;ok(c?{key:c.key,op:c.value}:null);};r.onerror=function(){ko(r.error);};});}
 function refresh(){return count().then(function(c){Q=c;$("q").textContent=c;rafInfo();});}
 
-/* Drive. Ids de dossiers mis en cache ; un 404 vide le cache (dossier supprimé à la main). */
-var F=load("photoFolders",{});
-function gapi(url,opt){opt=opt||{};opt.headers=Object.assign({Authorization:"Bearer "+T.v},opt.headers||{});
- var ctl=new AbortController(),to=setTimeout(function(){ctl.abort();},120000);opt.signal=ctl.signal;
- return fetch(url,opt).then(function(r){
-  if(r.status===401){T={v:"",exp:0};keep("photoTok",T);throw new Error("connexion Google expirée");}
-  if(r.status===404){F={};keep("photoFolders",F);}
-  if(!r.ok)return r.text().then(function(t){throw new Error("Drive "+r.status+" "+t.slice(0,150));});
-  return r.status===204?null:r.json();
- }).finally(function(){clearTimeout(to);});}
-function esc(s){return s.replace(/\\/g,"\\\\").replace(/'/g,"\\'");}
-function find(parent,cond,test){
- return gapi(API+"?"+new URLSearchParams({q:"'"+parent+"' in parents and trashed=false and "+cond,fields:"files(id,name)",pageSize:"100"}))
-  .then(function(r){return r.files.filter(function(f){return test(f.name);})[0]||null;});}
-function create(parent,name,mime,data){
- var meta={name:name,parents:[parent]};
- if(mime===FOLDER){meta.mimeType=FOLDER;return gapi(API+"?fields=id",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(meta)});}
- var b="fx"+Math.random().toString(36).slice(2);
- var body=new Blob(["--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(meta)+"\r\n--"+b+"\r\nContent-Type: "+mime+"\r\n\r\n",data,"\r\n--"+b+"--"]);
- return gapi(UP+"?uploadType=multipart&fields=id",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body:body});}
-function folder(key,parent,cond,test,name){if(F[key])return Promise.resolve(F[key]);
- return find(parent,cond+" and mimeType='"+FOLDER+"'",test).then(function(f){return f||create(parent,name,FOLDER);})
-  .then(function(f){F[key]=f.id;keep("photoFolders",F);return f.id;});}
-function subjectId(op){var sess=(clean(op.sess)||"Salve")+" · "+(clean(op.dev)||"téléphone"),code="F"+pad3(op.n);
- return folder("root","root","name='"+esc(ROOT_NAME)+"'",function(n){return n===ROOT_NAME;},ROOT_NAME)
-  .then(function(r){return folder("s|"+sess,r,"name='"+esc(sess)+"'",function(n){return n===sess;},sess);})
-  .then(function(s){return folder("o|"+s+"|"+code,s,"name contains '"+code+"'",function(n){return n.split(" ")[0]===code;},code);});}
-function send(op){return subjectId(op).then(function(id){var code="F"+pad3(op.n);
- if(op.blob){var name=code+"_"+p2(op.k)+".jpg";
-  return find(id,"name='"+name+"'",function(n){return n===name;}).then(function(f){if(!f)return create(id,name,"image/jpeg",op.blob);});}
- var label=clean(op.label),text=String(op.comment||"").trim().slice(0,5000);
- return gapi(API+"/"+id+"?fields=id",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:label?code+" "+label:code,description:text.slice(0,500)})})
-  .then(function(){return find(id,"name='_commentaire.txt'",function(n){return n==="_commentaire.txt";});})
-  .then(function(f){
-   if(f&&!text)return gapi(API+"/"+f.id,{method:"DELETE"});
-   if(f)return gapi(UP+"/"+f.id+"?uploadType=media&fields=id",{method:"PATCH",headers:{"Content-Type":"text/plain; charset=UTF-8"},body:text});
-   if(text)return create(id,"_commentaire.txt","text/plain",text);});});}
+/* Serveur. */
+function call(body){
+ if(!SERVER_URL)return Promise.reject(new Error("adresse du serveur pas encore réglée"));
+ body.dev={id:ME.id,secret:ME.secret,name:C.dev};
+ var ctl=new AbortController(),to=setTimeout(function(){ctl.abort();},120000);
+ // text/plain : pas de pré-requête CORS, Apps Script n'en gère pas.
+ return fetch(SERVER_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),signal:ctl.signal})
+  .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+  .then(function(j){if(j.state){var e=new Error(j.error);e.state=j.state;throw e;}if(!j.ok)throw new Error(j.error||"refus du serveur");
+   if(j.admin!==undefined){isAdmin=j.admin;$("phonesb").hidden=!isAdmin;}return j;})
+  .finally(function(){clearTimeout(to);});}
+function b64(blob){return new Promise(function(ok,ko){var r=new FileReader();r.onload=function(){ok(String(r.result).split(",")[1]);};r.onerror=function(){ko(r.error);};r.readAsDataURL(blob);});}
+function send(op){
+ if(op.blob)return b64(op.blob).then(function(d){return call({op:{sess:op.sess,n:op.n,k:op.k,b64:d}});});
+ return call({op:{sess:op.sess,n:op.n,label:op.label,comment:op.comment}});}
 
-var running=false,delay=5000,timer=null;
+var running=false,delay=5000,timer=null,hello=false;
 function pump(){if(running||!db||!ready())return;clearTimeout(timer);
- if(!navigator.onLine){$("login").hidden=true;st("Hors ligne : "+Q+" envoi(s) gardé(s) sur le téléphone.");return;}
- if(!tokenOk()){$("login").hidden=!Q;if(Q)st(authMsg||"Connecte-toi à Google pour envoyer les "+Q+" élément(s) en attente.");return;}
- $("login").hidden=true;running=true;
+ if(!navigator.onLine){st("Hors ligne : "+Q+" envoi(s) gardé(s) sur le téléphone.");return;}
+ running=true;
  first().then(function(it){
-  if(!it){running=false;delay=5000;st(Q?"":"Tout est envoyé ✓");return refresh();}
+  // File vide : un simple bonjour au serveur, pour que ce téléphone se présente et connaisse son statut.
+  if(!it){if(hello){running=false;delay=5000;st("Tout est envoyé ✓");return;}
+   return call({}).then(function(){hello=true;running=false;st("Tout est envoyé ✓");});}
   st("Envoi… ("+Q+" en attente)");
-  return send(it.op).then(function(){return del(it.key);}).then(function(){delay=5000;running=false;return refresh();}).then(pump);
+  return send(it.op).then(function(){hello=true;return del(it.key);}).then(function(){delay=5000;running=false;return refresh();}).then(pump);
  }).catch(function(e){running=false;refresh();
-  if(!tokenOk()){pump();return;}
+  if(e&&e.state==="attente"){st("Ce téléphone (« "+C.dev+" ») attend l'autorisation de Fox. "+Q+" élément(s) gardé(s), nouvel essai dans 1 min.");timer=setTimeout(pump,60000);return;}
+  if(e&&e.state==="refuse"){st("Ce téléphone a été refusé par Fox. "+Q+" élément(s) gardé(s) sur le téléphone.");return;}
   st("Envoi impossible ("+(e&&e.message||e)+"). Gardé sur le téléphone, nouvel essai dans "+Math.round(delay/1000)+" s.");
   timer=setTimeout(pump,delay);delay=Math.min(delay*2,60000);});}
 window.addEventListener("online",function(){delay=5000;pump();});
 window.addEventListener("offline",function(){st("Hors ligne : "+Q+" envoi(s) gardé(s) sur le téléphone.");});
 document.addEventListener("visibilitychange",function(){if(!document.hidden){delay=5000;pump();}});
 
-function enqueue(op){op.dev=C.dev;return add(op).then(refresh).then(pump)
+function enqueue(op){return add(op).then(refresh).then(pump)
  .catch(function(e){st("Photo NON enregistrée : "+(e&&e.message||e));});}
 
 /* Photos : n° réservé à la prise, pour ne pas glisser dans l'objet suivant. */
@@ -156,7 +123,23 @@ $("rshot").onclick=function(){if(!vd.videoWidth)return;
 $("rnext").onclick=next;
 $("rend").onclick=function(){if(stream)stream.getTracks().forEach(function(t){t.stop();});stream=null;vd.srcObject=null;$("raf").hidden=true;};
 
+/* Téléphones : approbation par l'administrateur (le téléphone de Fox). */
+var ETATS={ok:"autorisé",attente:"en attente",refuse:"refusé"};
+function phones(req){$("plist").textContent="Chargement…";
+ call(req||{admin:"list"}).then(function(j){var box=$("plist");box.innerHTML="";
+  j.devices.forEach(function(d){var row=document.createElement("div");row.className="card";
+   var t=document.createElement("div");t.innerHTML="<b></b> <span class=small></span>";
+   t.firstChild.textContent=d.name+(d.id===ME.id?" (ce téléphone)":"");t.lastChild.textContent=d.admin?"administrateur":ETATS[d.state];row.appendChild(t);
+   if(!d.admin)[["ok","Autoriser"],["refuse","Refuser"],["supprime","Supprimer"]].forEach(function(a){if(a[0]===d.state)return;
+    var b=document.createElement("button");b.textContent=a[1];b.className="mini";
+    b.onclick=function(){if(a[0]==="supprime"&&!confirm("Supprimer « "+d.name+" » ? Il devra redemander l'autorisation."))return;phones({admin:"set",id:d.id,state:a[0]});};row.appendChild(b);});
+   box.appendChild(row);});})
+ .catch(function(e){$("plist").textContent="Impossible de charger la liste : "+(e&&e.message||e);});}
+$("phonesb").onclick=function(){$("phones").hidden=false;$("main").hidden=true;phones();};
+$("pclose").onclick=function(){$("phones").hidden=true;$("main").hidden=false;};
+
 /* Démarrage. */
+localStorage.removeItem("photoTok");localStorage.removeItem("photoFolders"); // restes de la version OAuth
 $("label").value=S.label;$("com").value=S.com;show();
 if(ready())$("main").hidden=false;else showSetup();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
